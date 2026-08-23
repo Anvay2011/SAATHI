@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Squad Tracker — Ground Station</title>
+
+<!--
+  ============================================================================
+   SQUAD TRACKER GROUND STATION  v5
+  ============================================================================
+   Built on the v4 dashboard. One change from v4:
+
+   ALL FOUR CALIBRATION DIGITS ARE NOW ON THE CARD, not just cal_mag.
+   v4 showed a single "cal mag" number because that's the one dr_require_mag_cal
+   gates on -- but the accelerometer investigation (23-Aug) showed cal_accel
+   sitting at 0 for entire sessions is itself the story: it's what silently
+   broke heading-while-walking on every node until 'a' was run per board. That
+   digit was invisible on the dashboard the whole time. Now sys/gyro/accel/mag
+   are each their own cell, coloured individually, so a stuck digit is visible
+   without opening the serial monitor.
+
+   Everything else -- node colour identity, mode-as-outline, draw direction,
+   gm_authFailure -- is unchanged from v4.
+  ============================================================================
+-->
+
+<script>
+window.gm_authFailure = function () {
+  window.__mapsAuthFailed = true;
+  var b = document.getElementById('mapsErr');
+  if (b) b.style.display = 'block';
+};
+</script>
+
+<script src="config.js"></script>
+<script>document.write('<script src="https://maps.googleapis.com/maps/api/js?key=' + window.GOOGLE_MAPS_API_KEY + '"><\/script>');</script>
+
+<style>
+  :root {
+    --bg:#0d1117; --panel:#151b24; --panel-2:#1b232e; --line:#263141;
+    --ink:#c9d4e0; --ink-dim:#6b7a8d; --phosphor:#58f0a8; --amber:#f0b23a; --red:#f0556b;
+    --node1:#58f0a8; --node2:#5ab0f0; --node3:#c98bf0;
+    --mono:"SFMono-Regular",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body {
+    background:var(--bg); color:var(--ink); font-family:var(--sans);
+    display:grid; grid-template-columns:340px 1fr; grid-template-rows:52px 1fr;
+    grid-template-areas:"head head" "side map"; height:100vh; overflow:hidden;
+  }
+  header {
+    grid-area:head; display:flex; align-items:center; gap:16px; padding:0 18px;
+    background:linear-gradient(180deg,#121924,#0d131b); border-bottom:1px solid var(--line);
+  }
+  .brand { font-family:var(--mono); font-weight:700; letter-spacing:2px; font-size:13px;
+           color:var(--phosphor); text-transform:uppercase; }
+  .brand span { color:var(--ink-dim); }
+  .head-stats { margin-left:auto; display:flex; gap:22px; }
+  .hs { font-family:var(--mono); font-size:11px; color:var(--ink-dim); text-align:right; }
+  .hs b { display:block; font-size:15px; color:var(--ink); letter-spacing:.5px; }
+  .link { display:flex; align-items:center; gap:7px; font-family:var(--mono);
+          font-size:11px; letter-spacing:1px; text-transform:uppercase; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--red); }
+  .dot.up { background:var(--phosphor); animation:pulse 1.8s infinite; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(88,240,168,.5);}
+    70%{box-shadow:0 0 0 8px rgba(88,240,168,0);} 100%{box-shadow:0 0 0 0 rgba(88,240,168,0);} }
+  aside { grid-area:side; background:var(--panel); border-right:1px solid var(--line);
+          overflow-y:auto; padding:14px; }
+  .section-label { font-family:var(--mono); font-size:10px; letter-spacing:2px;
+    color:var(--ink-dim); text-transform:uppercase; margin:4px 2px 10px; }
+
+  .card { background:var(--panel-2); border:1px solid var(--line);
+    border-left:3px solid var(--nodecol,var(--line)); border-radius:8px;
+    padding:12px 13px; margin-bottom:12px; }
+  .card.stale { opacity:.62; }
+  .card.absent { opacity:.4; }
+  .card-top { display:flex; align-items:center; gap:9px; margin-bottom:10px; }
+  .node-id { font-family:var(--mono); font-weight:700; font-size:13px;
+    color:var(--nodecol); letter-spacing:1px; }
+  .swatch { width:9px; height:9px; border-radius:2px; background:var(--nodecol); flex:none; }
+  .badge { margin-left:auto; font-family:var(--mono); font-size:9px; letter-spacing:1px;
+    padding:3px 7px; border-radius:4px; text-transform:uppercase; }
+  .badge.live  { background:rgba(88,240,168,.12); color:var(--phosphor); }
+  .badge.dr    { background:rgba(240,178,58,.15);  color:var(--amber); }
+  .badge.held  { background:rgba(90,176,240,.15);  color:#5ab0f0; }
+  .badge.stale { background:rgba(240,178,58,.12);  color:var(--amber); }
+  .badge.nofix { background:rgba(240,85,107,.12);  color:#f0556b; }
+  .badge.off   { background:rgba(107,122,141,.15); color:var(--ink-dim); }
+  .badge.blocked{ background:rgba(240,85,107,.2);  color:#f0556b; }
+  .mode-row { font-family:var(--mono); font-size:9px; letter-spacing:1px;
+    text-transform:uppercase; margin-bottom:8px; }
+  .mode-gps  { color:var(--phosphor); }
+  .mode-dr   { color:var(--amber); }
+  .mode-held { color:#5ab0f0; }
+  .mode-off  { color:var(--ink-dim); }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px 10px; }
+  .stat .k { font-family:var(--mono); font-size:9px; letter-spacing:1px;
+    color:var(--ink-dim); text-transform:uppercase; }
+  .stat .v { font-family:var(--mono); font-size:14px; color:var(--ink); margin-top:1px; }
+  .stat .v.small { font-size:12px; }
+  .stat .v.warn { color:var(--red); }
+  .stat .v.ok   { color:var(--phosphor); }
+  .coord { font-family:var(--mono); font-size:12px; color:var(--phosphor);
+    margin-top:2px; word-break:break-all; }
+  .coord.dr   { color:var(--amber); }
+  .coord.held { color:#5ab0f0; }
+  .rssi-bar { height:4px; background:var(--line); border-radius:2px; margin-top:8px; overflow:hidden; }
+  .rssi-bar > i { display:block; height:100%; background:var(--nodecol); width:0; }
+  #map { grid-area:map; background:#0a0e14; }
+  .log { margin-top:6px; }
+  .log-line { font-family:var(--mono); font-size:10px; color:var(--ink-dim);
+    padding:2px 0; border-top:1px solid var(--line); }
+  .log-line b { color:var(--amber); }
+
+  /* ---- CALIBRATION STRIP -------------------------------------------------
+     Four cells, one per BNO055 digit (sys / gyro / accel / mag), each with
+     its own colour so a stuck digit reads at a glance instead of requiring
+     the serial monitor. Layout deliberately mirrors the node's own serial
+     readout order: sys:gyro:accel:mag. */
+  .cal-strip { margin-top:10px; }
+  .cal-strip > .k { display:block; margin-bottom:6px; }
+  .cal-cells { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .cal-cell { background:#141a22; border:1px solid var(--line); border-radius:6px;
+    padding:6px 4px; text-align:center; }
+  .cal-cell .cal-label { font-family:var(--mono); font-size:8px; letter-spacing:1px;
+    color:var(--ink-dim); text-transform:uppercase; display:block; }
+  .cal-cell .cal-val { font-family:var(--mono); font-size:16px; font-weight:700;
+    margin-top:2px; }
+  .cal-cell.c-good .cal-val { color:var(--phosphor); }
+  .cal-cell.c-mid  .cal-val { color:var(--amber); }
+  .cal-cell.c-bad  .cal-val { color:var(--red); }
+  .cal-cell.c-note { border-color:#3a4657; }
+  .cal-note { font-family:var(--mono); font-size:9px; color:var(--ink-dim);
+    margin-top:5px; line-height:1.5; }
+  .cal-note b { color:var(--amber); }
+
+  #mapsErr {
+    display:none; position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
+    z-index:2000; background:#1b232e; border:1px solid var(--red); border-radius:9px;
+    padding:20px 24px; max-width:460px; font-family:var(--mono); font-size:12px;
+    line-height:1.75; color:var(--ink);
+  }
+  #mapsErr h3 { margin:0 0 10px; font-size:13px; color:var(--red); letter-spacing:1px; }
+  #mapsErr code { color:var(--amber); }
+
+  @media (max-width:720px){
+    body { grid-template-columns:1fr; grid-template-rows:52px 40vh 1fr;
+      grid-template-areas:"head" "map" "side"; }
+    aside { border-right:none; border-top:1px solid var(--line); }
+    #mapTools { left:10px !important; top:60px !important; }
+  }
+  @media (prefers-reduced-motion:reduce){ *{animation:none !important;} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">SQUAD&nbsp;TRACKER <span>// GROUND STATION</span></div>
+  <div class="link"><span class="dot" id="linkDot"></span><span id="linkTxt">no link</span></div>
+  <div class="head-stats">
+    <div class="hs">PACKETS<b id="hsPackets">0</b></div>
+    <div class="hs">NODES<b id="hsNodes">0</b></div>
+    <div class="hs">UPTIME<b id="hsUptime">0s</b></div>
+  </div>
+</header>
+
+<aside>
+  <div class="section-label">Active Units</div>
+  <div id="cards"></div>
+  <div class="section-label" style="margin-top:18px">Event Log</div>
+  <div class="log" id="log"></div>
+</aside>
+
+<div id="map"></div>
+
+<div id="mapsErr">
+  <h3>GOOGLE MAPS REJECTED THE API KEY</h3>
+  The map cannot load, so the map controls &mdash; including <code>DRAW DIRECTION</code> &mdash;
+  will not respond. The tracker data on the left is unaffected and still live.<br><br>
+  Put a working key in the <code>&lt;script src="&hellip;maps.googleapis.com&hellip;"&gt;</code>
+  tag. The key needs <b>Maps JavaScript API</b> enabled and a billing account
+  attached, even on the free tier.
+</div>
+
+<div id="mapTools" style="
+  position:fixed; left:356px; top:66px; z-index:999; display:flex; gap:8px;
+  align-items:center; flex-wrap:wrap;">
+  <div id="targetPick" style="display:flex; gap:4px; align-items:center;
+       background:#151b24; border:1px solid #263141; border-radius:6px; padding:5px 7px;">
+    <span style="font-family:var(--mono);font-size:9px;letter-spacing:1px;
+                 color:#6b7a8d;text-transform:uppercase;margin-right:3px">calibrate</span>
+  </div>
+  <button id="btnDraw" style="
+    background:#151b24; border:1px solid #263141; color:#c9d4e0;
+    font-family:var(--mono); font-size:11px; letter-spacing:1px;
+    padding:8px 12px; border-radius:6px; cursor:pointer;">
+    &#9670; DRAW DIRECTION</button>
+  <button id="btnClear" style="
+    background:#151b24; border:1px solid #263141; color:#6b7a8d;
+    font-family:var(--mono); font-size:11px; letter-spacing:1px;
+    padding:8px 12px; border-radius:6px; cursor:pointer;">
+    CLEAR TRAILS</button>
+</div>
+
+<div id="clickBox" style="
+  position:fixed; right:14px; bottom:14px; z-index:999;
+  background:#151b24; border:1px solid #263141; border-left:3px solid #f0b23a;
+  border-radius:8px; padding:11px 13px; min-width:230px;
+  font-family:var(--mono); font-size:11px; color:#c9d4e0; display:none;">
+  <div style="font-size:9px;letter-spacing:1px;color:#6b7a8d;text-transform:uppercase;margin-bottom:6px">
+    Ground truth &middot; clicked point</div>
+  <div id="clickCoord" style="color:#f0b23a;font-size:12px"></div>
+  <div id="clickErr" style="margin-top:7px;line-height:1.6"></div>
+  <div style="margin-top:8px;font-size:9px;color:#6b7a8d">click again to move &middot; logged to truth_*.csv</div>
+</div>
+
+<script>
+"use strict";
+
+/* ===========================================================================
+   NODE IDENTITY -- one source of truth.
+   =========================================================================== */
+const NODE_COLORS = { 1:'#58f0a8', 2:'#5ab0f0', 3:'#c98bf0' };
+const EXPECTED_NODES = [1, 2, 3];
+const AMBER = '#f0b23a';
+const HELD_COL = '#5ab0f0';
+const GPS_COL  = '#58f0a8';
+const STALE_MS = 8000;
+const state = {};
+const nodeColour = n => NODE_COLORS[n] || '#8a94a6';
+
+function modeColour(src) {
+  if (src === 'dr')   return AMBER;
+  if (src === 'held') return HELD_COL;
+  return GPS_COL;
+}
+
+/* ===========================================================================
+   MAP
+   =========================================================================== */
+let map = null, mapOK = false;
+
+try {
+  if (typeof google === 'undefined' || !google.maps) throw new Error('Maps API absent');
+  map = new google.maps.Map(document.getElementById('map'), {
+    center:{ lat:12.9716, lng:77.5946 }, zoom:13, mapTypeId:'hybrid',
+    disableDefaultUI:true, zoomControl:true,
+    styles:[
+      { elementType:'labels.text.fill', stylers:[{ color:'#c9d4e0' }] },
+      { elementType:'labels.text.stroke', stylers:[{ color:'#0d1117' }] },
+    ]
+  });
+  mapOK = true;
+} catch (err) {
+  document.getElementById('mapsErr').style.display = 'block';
+  console.error('Google Maps failed to initialise:', err);
+}
+let hasCentered = false;
+
+const LABEL_ORIGIN = { 1:{x:0,y:-4}, 2:{x:4,y:3}, 3:{x:-4,y:3} };
+
+function nodeIcon(node, src, headingDeg) {
+  const lo = LABEL_ORIGIN[node] || {x:0,y:-4};
+  return {
+    path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+    scale: 6,
+    fillColor: nodeColour(node),
+    fillOpacity: 1,
+    strokeColor: modeColour(src),
+    strokeWeight: 2.5,
+    rotation: headingDeg || 0,
+    labelOrigin: new google.maps.Point(lo.x, lo.y),
+  };
+}
+
+let truthMarker = null, truthLine = null;
+let originMarker = null, originArrow = null;
+
+function bearingBetween(a, b) {
+  const f1 = a.lat*Math.PI/180, f2 = b.lat*Math.PI/180;
+  const dl = (b.lng - a.lng)*Math.PI/180;
+  const y = Math.sin(dl)*Math.cos(f2);
+  const x = Math.cos(f1)*Math.sin(f2) - Math.sin(f1)*Math.cos(f2)*Math.cos(dl);
+  return (Math.atan2(y,x)*180/Math.PI + 360) % 360;
+}
+
+function project(from, brg, dist) {
+  const R = 111320, r = brg*Math.PI/180;
+  return {
+    lat: from.lat + (dist*Math.cos(r))/R,
+    lng: from.lng + (dist*Math.sin(r))/(R*Math.cos(from.lat*Math.PI/180)),
+  };
+}
+
+function metresBetween(a, b) {
+  const R = 111320;
+  const x = (b.lng - a.lng) * Math.cos((a.lat + b.lat) / 2 * Math.PI / 180);
+  return Math.sqrt(x*x + (b.lat-a.lat)*(b.lat-a.lat)) * R;
+}
+
+function metresPerPixel() {
+  if (!mapOK) return 1;
+  const lat = map.getCenter().lat();
+  return 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, map.getZoom());
+}
+
+/* ===========================================================================
+   DRAW DIRECTION
+   =========================================================================== */
+let drawTarget = 1;
+const headingOffsets = {};
+
+function buildTargetPicker() {
+  const host = document.getElementById('targetPick');
+  const opts = EXPECTED_NODES.map(n => ({ id:n, label:'N'+n }));
+  opts.push({ id:null, label:'ALL' });
+  opts.forEach(o => {
+    const b = document.createElement('button');
+    b.textContent = o.label;
+    b.dataset.node = (o.id === null ? 'all' : o.id);
+    b.style.cssText = 'font-family:var(--mono);font-size:10px;letter-spacing:1px;'
+      + 'padding:4px 8px;border-radius:4px;cursor:pointer;border:1px solid #263141;'
+      + 'background:#1b232e;';
+    b.onclick = () => { drawTarget = o.id; paintTargetPicker();
+      log('calibration target: ' + (o.id === null ? 'ALL nodes' : 'N' + o.id)); };
+    host.appendChild(b);
+  });
+  paintTargetPicker();
+}
+
+function paintTargetPicker() {
+  document.querySelectorAll('#targetPick button').forEach(b => {
+    const isAll = b.dataset.node === 'all';
+    const active = isAll ? (drawTarget === null) : (Number(b.dataset.node) === drawTarget);
+    const col = isAll ? '#c9d4e0' : nodeColour(Number(b.dataset.node));
+    b.style.borderColor = active ? col : '#263141';
+    b.style.color       = active ? col : '#6b7a8d';
+    b.style.background  = active ? 'rgba(255,255,255,.06)' : '#1b232e';
+  });
+}
+
+let drawMode = false;
+let pressPt = null, dragMoved = false;
+let drawAnchor = null, anchorMarker = null;
+let rubberLine = null, drawLine = null;
+let lastHandled = 0;
+const MIN_LINE_PX = 40;
+
+const btnDraw = document.getElementById('btnDraw');
+
+function setDrawMode(on) {
+  if (!mapOK) { log('<b>map unavailable</b> &mdash; check the API key'); return; }
+  drawMode = on;
+  map.setOptions({ draggable: !on, draggableCursor: on ? 'crosshair' : null });
+  btnDraw.style.borderColor = on ? AMBER : '#263141';
+  btnDraw.style.color       = on ? AMBER : '#c9d4e0';
+  btnDraw.textContent = on ? '\u25C6 DRAG OR TAP TWICE' : '\u25C6 DRAW DIRECTION';
+  if (!on) clearDrawTemp();
+  log(on ? 'draw mode on for <b>'
+           + (drawTarget === null ? 'ALL nodes' : 'N' + drawTarget)
+           + '</b> \u2014 drag a line, or tap start then tap the way you face'
+         : 'draw mode off');
+}
+
+function clearDrawTemp() {
+  if (rubberLine) { rubberLine.setMap(null); rubberLine = null; }
+  if (anchorMarker) { anchorMarker.setMap(null); anchorMarker = null; }
+  drawAnchor = null; pressPt = null; dragMoved = false;
+}
+
+function showAnchor(pt) {
+  if (anchorMarker) anchorMarker.setMap(null);
+  anchorMarker = new google.maps.Marker({
+    position: pt, map: map, zIndex: 900,
+    icon: { path: google.maps.SymbolPath.CIRCLE, scale: 5,
+            fillColor: AMBER, fillOpacity: 1,
+            strokeColor: '#0d1117', strokeWeight: 2 },
+    title: 'Direction start \u2014 now tap the way you are facing',
+  });
+}
+
+function updateRubber(a, b) {
+  if (!rubberLine) {
+    rubberLine = new google.maps.Polyline({
+      map: map, strokeColor: AMBER, strokeWeight: 3, strokeOpacity: 0.85,
+      zIndex: 900, path: [a, b],
+      icons: [{ icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                        scale: 4, strokeColor: AMBER }, offset: '100%' }],
+    });
+  } else {
+    rubberLine.setPath([a, b]);
+  }
+}
+
+function finishDraw(a, b) {
+  const px = metresBetween(a, b) / metresPerPixel();
+  if (px < MIN_LINE_PX) {
+    log('line too short \u2014 drag further so the bearing is precise');
+    clearDrawTemp();
+    return;
+  }
+
+  const brg = bearingBetween(a, b);
+  send({ type: 'set_heading', bearing: +brg.toFixed(1), node: drawTarget });
+
+  if (drawLine) drawLine.setMap(null);
+  drawLine = new google.maps.Polyline({
+    map: map, path: [a, b], strokeColor: AMBER, strokeWeight: 3,
+    strokeOpacity: 0.9, zIndex: 900,
+    icons: [{ icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                      scale: 4, strokeColor: AMBER }, offset: '100%' }],
+  });
+
+  log('direction <b>' + brg.toFixed(0) + '\u00B0</b> applied to '
+      + (drawTarget === null ? '<b>ALL nodes</b>' : '<b>N' + drawTarget + '</b>')
+      + ' (' + metresBetween(a,b).toFixed(0) + ' m line)');
+  clearDrawTemp();
+  setDrawMode(false);
+}
+
+function handleTap(pt) {
+  if (Date.now() - lastHandled < 350) return;
+  lastHandled = Date.now();
+  if (!drawAnchor) {
+    drawAnchor = pt;
+    showAnchor(pt);
+    log('start point set \u2014 now tap the direction you are facing');
+  } else {
+    finishDraw(drawAnchor, pt);
+  }
+}
+
+btnDraw.onclick = () => setDrawMode(!drawMode);
+
+document.getElementById('btnClear').onclick = () => { clearTrails(); log('trails cleared'); };
+
+function clearTrails() {
+  Object.values(state).forEach(s => {
+    s.trail = [];
+    if (s.gpsPoly) s.gpsPoly.setPath([]);
+    (s.drPoly || []).forEach(p => p.setMap(null));
+    s.drPoly = [];
+  });
+  if (truthLine) { truthLine.setMap(null); truthLine = null; }
+}
+
+if (mapOK) {
+  map.addListener('mousedown', (e) => {
+    if (!drawMode) return;
+    pressPt = { lat: e.latLng.lat(), lng: e.latLng.lng() };
+    dragMoved = false;
+  });
+
+  map.addListener('mousemove', (e) => {
+    if (!drawMode || !pressPt) return;
+    const cur = { lat: e.latLng.lat(), lng: e.latLng.lng() };
+    if (metresBetween(pressPt, cur) / metresPerPixel() > 6) dragMoved = true;
+    if (dragMoved) updateRubber(pressPt, cur);
+  });
+
+  map.addListener('mouseup', (e) => {
+    if (!drawMode || !pressPt) return;
+    const end = { lat: e.latLng.lat(), lng: e.latLng.lng() };
+    if (dragMoved) {
+      lastHandled = Date.now();
+      finishDraw(drawAnchor || pressPt, end);
+    } else {
+      handleTap(pressPt);
+    }
+    pressPt = null; dragMoved = false;
+  });
+
+  map.addListener('click', (e) => {
+    const pt = { lat: e.latLng.lat(), lng: e.latLng.lng() };
+    if (Date.now() - lastHandled < 350) return;
+    if (drawMode) { handleTap(pt); return; }
+    groundTruth(pt);
+  });
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && drawMode) setDrawMode(false);
+});
+
+/* ===========================================================================
+   GROUND TRUTH
+   =========================================================================== */
+function groundTruth(pos) {
+  if (!truthMarker) {
+    truthMarker = new google.maps.Marker({
+      position: pos, map: map,
+      icon: { path: google.maps.SymbolPath.BACKWARD_CLOSED_ARROW, scale: 5,
+              fillColor: AMBER, fillOpacity: 1,
+              strokeColor: '#0d1117', strokeWeight: 2 },
+      title: 'Ground truth',
+    });
+  } else {
+    truthMarker.setPosition(pos);
+  }
+
+  const n1 = state[1];
+  if (n1 && n1.rec && n1.rec.lat) {
+    if (!truthLine) {
+      truthLine = new google.maps.Polyline({
+        map: map, strokeColor: AMBER, strokeOpacity: 0.9, strokeWeight: 2 });
+    }
+    truthLine.setPath([pos, { lat: n1.rec.lat, lng: n1.rec.lng }]);
+  }
+
+  document.getElementById('clickBox').style.display = 'block';
+  document.getElementById('clickCoord').textContent =
+    pos.lat.toFixed(6) + ', ' + pos.lng.toFixed(6);
+
+  const rows = Object.keys(state).map(Number).sort().map(n => {
+    const r = state[n].rec;
+    if (!r || !r.lat) return '';
+    const d = metresBetween(pos, { lat: r.lat, lng: r.lng });
+    return '<div><span style="color:' + nodeColour(n) + '">N' + n + '</span> '
+         + 'error <b style="color:' + AMBER + '">' + d.toFixed(1) + ' m</b> '
+         + '<span style="color:#6b7a8d">(' + r.src + ')</span></div>';
+  }).join('');
+  document.getElementById('clickErr').innerHTML =
+    rows || '<span style="color:#6b7a8d">no node data yet</span>';
+
+  send({ type: 'click', lat: pos.lat, lng: pos.lng });
+}
+
+/* ===========================================================================
+   WEBSOCKET
+   =========================================================================== */
+let ws = null;
+
+function send(o) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o));
+  else log('<b>not connected</b> &mdash; command not sent');
+}
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(proto + '://' + location.host + '/ws');
+  ws.onopen  = () => { setLink(true);  log('link established'); };
+  ws.onclose = () => { setLink(false); log('link lost \u2014 reconnecting'); setTimeout(connect,1500); };
+  ws.onerror = () => ws.close();
+  ws.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+
+    if (m.type === 'fix')           handleFix(m);
+    else if (m.type === 'error')    log('<b>err</b> ' + (m.msg || ''));
+    else if (m.type === 'status')   log(m.msg || '');
+
+    else if (m.type === 'origin') {
+      if (!mapOK) return;
+      const o = { lat: m.lat, lng: m.lng };
+      if (originMarker) originMarker.setMap(null);
+      originMarker = new google.maps.Marker({
+        position:o, map:map, zIndex:1,
+        icon:{ path:google.maps.SymbolPath.CIRCLE, scale:7,
+               fillColor:'#ffffff', fillOpacity:0.9,
+               strokeColor:AMBER, strokeWeight:3 },
+        title:'Origin (pinned start point)',
+      });
+      log('origin pinned ' + m.lat.toFixed(6) + ', ' + m.lng.toFixed(6));
+    }
+
+    else if (m.type === 'heading_offset') {
+      if (m.node != null) headingOffsets[m.node] = m.offset;
+      if (mapOK && originMarker && m.bearing != null) {
+        const o = originMarker.getPosition();
+        const from = { lat:o.lat(), lng:o.lng() };
+        if (originArrow) originArrow.setMap(null);
+        originArrow = new google.maps.Polyline({
+          map:map, path:[from, project(from, m.bearing, 18)], strokeColor:'#ffffff',
+          strokeOpacity:0.85, strokeWeight:2, zIndex:1,
+          icons:[{ icon:{ path:google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                          scale:3.5, strokeColor:'#ffffff' }, offset:'100%' }],
+        });
+      }
+      log('N' + (m.node != null ? m.node : '?') + ' heading offset '
+          + m.offset + '\u00B0 applied');
+    }
+
+    else if (m.type === 'clear_trails') {
+      clearTrails();
+      log('trails cleared');
+    }
+  };
+}
+
+function setLink(up){
+  document.getElementById('linkDot').className='dot'+(up?' up':'');
+  document.getElementById('linkTxt').textContent=up?'linked':'no link';
+}
+
+/* ===========================================================================
+   FIXES
+   =========================================================================== */
+function handleFix(m) {
+  const node = m.node;
+  const src  = m.src || (m.fix === 1 ? 'gps' : 'held');
+
+  if (!state[node]) {
+    state[node] = { rec:m, marker:null, gpsPoly:null, drPoly:[],
+                    trail:[], prevSrc:src, lastRecv:Date.now() };
+  }
+  const s = state[node];
+
+  if (s.prevSrc && s.prevSrc !== src) {
+    if (src === 'dr')       log('<b>N' + node + ' GPS LOST</b> \u2014 dead reckoning');
+    else if (src === 'gps') log('N' + node + ' GPS lock');
+  }
+  if (m.dr_blocked && !s.warnedBlocked) {
+    log('<b>N' + node + ' DR BLOCKED</b> \u2014 magnetometer uncalibrated');
+    s.warnedBlocked = true;
+  }
+  if (!m.dr_blocked) s.warnedBlocked = false;
+
+  s.prevSrc = src; s.rec = m; s.lastRecv = Date.now();
+
+  const hasCoords = Number.isFinite(m.lat) && Number.isFinite(m.lng) &&
+                    !(m.lat === 0 && m.lng === 0);
+
+  if (hasCoords && mapOK) {
+    const pos = { lat:m.lat, lng:m.lng };
+    const hdg = (m.heading_corrected != null) ? m.heading_corrected : m.heading;
+
+    const last = s.trail.length ? s.trail[s.trail.length-1].pos : null;
+    const moved = !last || Math.abs(last.lat-pos.lat) > 1e-7
+                        || Math.abs(last.lng-pos.lng) > 1e-7;
+    if (moved) {
+      s.trail.push({ pos:pos, dr:(src==='dr') });
+      if (s.trail.length > 800) s.trail.shift();
+    }
+
+    if (!s.marker) {
+      s.marker = new google.maps.Marker({
+        position:pos, map:map, zIndex:500,
+        icon:nodeIcon(node, src, hdg),
+        label:{ text:'N'+node, color:nodeColour(node), fontFamily:'monospace',
+                fontWeight:'700', fontSize:'12px' },
+      });
+    } else {
+      s.marker.setPosition(pos);
+      s.marker.setIcon(nodeIcon(node, src, hdg));
+    }
+    redrawTrail(node);
+
+    if (!hasCentered) { map.setCenter(pos); map.setZoom(18); hasCentered = true; }
+  }
+  renderCards();
+}
+
+function redrawTrail(node) {
+  const s = state[node];
+  const col = nodeColour(node);
+  const solidPts = [], drSegs = []; let cur = null;
+
+  s.trail.forEach(pt => {
+    if (!pt.dr) { solidPts.push(pt.pos); cur = null; }
+    else {
+      if (!cur) { cur = []; drSegs.push(cur);
+        if (solidPts.length) cur.push(solidPts[solidPts.length-1]); }
+      cur.push(pt.pos);
+    }
+  });
+
+  if (!s.gpsPoly) {
+    s.gpsPoly = new google.maps.Polyline({ map:map, strokeColor:col, strokeWeight:3, strokeOpacity:.75 });
+  }
+  s.gpsPoly.setPath(solidPts);
+
+  (s.drPoly || []).forEach(p => p.setMap(null));
+  s.drPoly = drSegs.map(seg => new google.maps.Polyline({
+    map:map, path:seg, strokeColor:col, strokeOpacity:0, strokeWeight:3,
+    icons:[{ icon:{ path:'M 0,-1 0,1', strokeColor:col, strokeOpacity:1, scale:3 },
+             offset:'0', repeat:'12px' }],
+  }));
+}
+
+/* ===========================================================================
+   CALIBRATION STRIP
+   ---------------------------------------------------------------------------
+   One cell per BNO055 digit, in the same order the node's own serial monitor
+   prints them: sys : gyro : accel : mag. Each digit is 0-3.
+
+   Colour rule per digit:
+     >= 3   phosphor green  -- fully calibrated
+     == 2   amber           -- usable but not settled
+     <  2   red             -- not calibrated
+
+   ACCEL gets one exception, and it is the one that actually mattered on
+   23-Aug: it will not rise above 0 or 1 during normal use even when the
+   restored offsets ARE active, because the chip only raises it after seeing
+   the device at rest in several distinct orientations (the 'a' routine). So a
+   low accel digit is flagged amber-with-a-note instead of straight red when
+   cal_restored is true -- still visibly not-great, but not cried over when it
+   is expected. If cal_restored is false, a low accel digit is a real red flag
+   (nothing was ever loaded) and is coloured red like the others.
+   =========================================================================== */
+function calCellClass(value, isAccel, restored) {
+  if (value >= 3) return 'c-good';
+  if (value >= 2) return 'c-mid';
+  if (isAccel && restored) return 'c-mid';
+  return 'c-bad';
+}
+
+function calStrip(cal, restored) {
+  const c = cal && cal.length >= 4 ? cal : [0,0,0,0];
+  const labels = ['SYS','GYRO','ACCEL','MAG'];
+  const cells = labels.map((lab, i) => {
+    const v = Number(c[i]) || 0;
+    const isAccel = (i === 2);
+    const cls = calCellClass(v, isAccel, restored);
+    return '<div class="cal-cell ' + cls + '">'
+      + '<span class="cal-label">' + lab + '</span>'
+      + '<div class="cal-val">' + v + '</div>'
+      + '</div>';
+  }).join('');
+
+  const accelLow = (Number(c[2]) || 0) < 2;
+  const note = accelLow
+    ? (restored
+        ? '<div class="cal-note">accel low but <b>offsets restored</b> \u2014 normal '
+          + 'until it sees rest in several orientations. Press <b>a</b> on the node to raise it.</div>'
+        : '<div class="cal-note"><b>accel low, nothing restored</b> \u2014 heading will '
+          + 'drift while walking (tilt feeds the compass). Run <b>a</b> then <b>s</b>.</div>')
+    : '';
+
+  return '<div class="cal-strip"><span class="k">calibration \u00b7 sys:gyro:accel:mag'
+    + (restored ? ' \u00b7 <span style="color:var(--phosphor)">restored</span>' : '')
+    + '</span><div class="cal-cells">' + cells + '</div>' + note + '</div>';
+}
+
+/* ===========================================================================
+   CARDS
+   =========================================================================== */
+function renderCards() {
+  const wrap = document.getElementById('cards');
+  const seen = Object.keys(state).map(Number);
+  const nodes = Array.from(new Set(EXPECTED_NODES.concat(seen))).sort((a,b)=>a-b);
+
+  wrap.innerHTML = nodes.map(n => {
+    const col = nodeColour(n);
+    const s = state[n];
+
+    if (!s) {
+      return '<div class="card absent" style="--nodecol:' + col + '">'
+        + '<div class="card-top"><span class="swatch"></span>'
+        + '<span class="node-id">UNIT N' + n + '</span>'
+        + '<span class="badge off">no signal</span></div>'
+        + '<div class="mode-row"><span class="mode-off">\u25CB never heard \u2014 check power / NODE_ID</span></div>'
+        + '</div>';
+    }
+
+    const r = s.rec;
+    const src = r.src || (r.fix === 1 ? 'gps' : 'held');
+    const stale = (Date.now() - s.lastRecv) > STALE_MS;
+
+    const hasCoords = Number.isFinite(r.lat) && Number.isFinite(r.lng) &&
+                      !(r.lat === 0 && r.lng === 0);
+
+    let badge, badgeCls;
+    if (r.dr_blocked)        { badge='dr blocked'; badgeCls='blocked'; }
+    else if (stale)          { badge='stale';      badgeCls='stale'; }
+    else if (src === 'dr')   { badge='dead reck';  badgeCls='dr'; }
+    else if (src === 'held') { badge='held';       badgeCls='held'; }
+    else if (r.fix !== 1)    { badge='no fix';     badgeCls='nofix'; }
+    else                     { badge='live';       badgeCls='live'; }
+
+    const coord = hasCoords ? (r.lat.toFixed(6) + ', ' + r.lng.toFixed(6)) : 'no coordinates';
+    const coordCls = src === 'dr' ? 'dr' : (src === 'held' ? 'held' : '');
+
+    const modeTxt =
+      src === 'dr'   ? '<span class="mode-dr">\u25C8 GPS-denied \u00B7 inertial estimate</span>' :
+      src === 'held' ? '<span class="mode-held">\u25A0 stationary \u00B7 position held</span>' :
+                       '<span class="mode-gps">\u25C9 GPS lock \u00B7 tracking</span>';
+
+    const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d;
+    const rssi = num(r.rssi, 0), snr = num(r.snr, 0);
+    const hdop = num(r.hdop, 99.9), sats = num(r.sats, 0);
+    const rssiPct = Math.max(0, Math.min(100, (rssi + 120) / 80 * 100));
+    const hdopTxt = hdop >= 25 ? '\u2014' : hdop.toFixed(1);
+    const hdg = num(r.heading_corrected, num(r.heading, 0));
+
+    const hasOffset = Object.prototype.hasOwnProperty.call(headingOffsets, n);
+    const offVal = hasOffset ? headingOffsets[n] : num(r.heading_offset, 0);
+
+    const satCls = sats >= 6 ? 'ok' : (sats >= 4 ? '' : 'warn');
+
+    return '<div class="card ' + (stale?'stale':'') + '" style="--nodecol:' + col + '">'
+      + '<div class="card-top"><span class="swatch"></span>'
+      + '<span class="node-id">UNIT N' + n + '</span>'
+      + '<span class="badge ' + badgeCls + '">' + badge + '</span></div>'
+      + '<div class="mode-row">' + modeTxt + '</div>'
+      + '<div class="stat"><span class="k">position</span>'
+      + '<div class="coord ' + coordCls + '">' + coord + '</div></div>'
+      + '<div class="grid3" style="margin-top:10px">'
+      + '<div class="stat"><span class="k">sats</span><div class="v ' + satCls + '">' + sats + '</div></div>'
+      + '<div class="stat"><span class="k">hdop</span><div class="v">' + hdopTxt + '</div></div>'
+      + '<div class="stat"><span class="k">steps</span><div class="v">' + num(r.steps,0) + '</div></div>'
+      + '<div class="stat"><span class="k">heading</span><div class="v small">' + hdg.toFixed(0) + '\u00B0</div></div>'
+      + '<div class="stat"><span class="k">dr dist</span><div class="v small">'
+        + num(r.dr_travelled,0).toFixed(1) + ' m</div></div>'
+      + '<div class="stat"><span class="k">rssi</span><div class="v small">' + rssi.toFixed(0) + ' dBm</div></div>'
+      + '</div>'
+      + calStrip(r.cal, !!r.cal_restored)
+      + '<div class="stat" style="margin-top:9px"><span class="k">heading offset</span>'
+      + '<div class="v small ' + (hasOffset ? '' : 'warn') + '">'
+        + (hasOffset ? (offVal.toFixed(0) + '\u00B0 set') : 'NOT SET \u2014 draw one')
+      + '</div></div>'
+      + '<div class="stat" style="margin-top:10px">'
+      + '<span class="k">link ' + rssi.toFixed(0) + ' dBm \u00B7 snr ' + snr.toFixed(1)
+        + ' \u00B7 seq ' + num(r.seq,0) + '</span>'
+      + '<div class="rssi-bar"><i style="width:' + rssiPct + '%;background:' + col + '"></i></div>'
+      + '</div></div>';
+  }).join('');
+}
+
+/* ===========================================================================
+   LOG + STATS
+   =========================================================================== */
+const logEl = document.getElementById('log');
+function log(msg){
+  const t = new Date().toLocaleTimeString('en-GB');
+  const d = document.createElement('div');
+  d.className='log-line'; d.innerHTML = t + '  ' + msg;
+  logEl.prepend(d);
+  while (logEl.children.length>40) logEl.removeChild(logEl.lastChild);
+}
+
+async function pollStats(){
+  try{
+    const r = await fetch('/api/state'); const j = await r.json();
+    document.getElementById('hsPackets').textContent=j.packets_total;
+    document.getElementById('hsNodes').textContent=j.nodes.length;
+    const u=j.uptime_s;
+    document.getElementById('hsUptime').textContent=u<60?u+'s':Math.floor(u/60)+'m '+(u%60)+'s';
+  }catch(e){}
+}
+
+buildTargetPicker();
+renderCards();
+setInterval(pollStats, 2000);
+setInterval(renderCards, 1000);
+connect();
+pollStats();
+</script>
+</body>
+</html>
