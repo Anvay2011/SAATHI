@@ -1,0 +1,12 @@
+.env
+.env.local
+__pycache__/
+*.pyc
+node_modules/
+.next/
+venv/
+.DS_Store
+build/
+.dart_tool/
+logs/
+backend/static/config.js
