@@ -27,7 +27,7 @@ TIME IS SIMULATED, NOT WALL-CLOCK
     --speed only changes how long you sit watching.
 
 USAGE
-    cd .../FINAL_V1/backend
+    cd backend
     python3 make_replay_dashboard.py          # once, builds the replay page
     python3 replay_dashboard.py --run 4 --speed 8 --wait
 

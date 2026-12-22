@@ -35,7 +35,7 @@ A_FUNC = "function redrawTrail(node) {"
 A_BODY = "</body>"
 # 'hybrid' is satellite imagery with a label layer painted over it: road names,
 # business names, apartment-complex names. Every one of those identifies the
-# recording location, which the fair's rules forbid. Plain 'satellite' is the
+# recording location. Plain 'satellite' is the
 # same imagery with no label layer at all, so nothing has to be blurred later.
 A_MAPTYPE = "mapTypeId:'hybrid'"
 MAPTYPE = "mapTypeId:'satellite'"

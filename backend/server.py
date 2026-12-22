@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
 ============================================================================
- SQUAD TRACKER BACKEND  v4  --  IMU-gated, with a TURN GATE on step counting
+ SQUAD TRACKER BACKEND  v5  --  IMU-gated, with a TURN GATE on step counting
 ============================================================================
- WHAT CHANGED FROM v3, and why. Both changes come out of the 23-Aug log
+ v5 adds an optional adaptive stride length (off by default, see CONFIG).
+
+ WHAT CHANGED IN v4, and why. Both changes come out of the 23-Aug log
  (raw_20260823_100258.csv), reconstructed leg by leg from the heading trace.
 
  ------------------------------------------------------------------------
@@ -81,7 +83,7 @@
  offsets are genuinely loaded. Ignore that digit.
 
  Run:     python3 server.py --port /dev/cu.usbserial-0001 --verbose
- Replay:  python3 server.py --replay logs/raw_XXX.csv
+ Replay:  python3 server.py --replay sample/raw_simulated.csv
 ============================================================================
 """
 
@@ -605,8 +607,11 @@ class NodeState:
         return (mlat, mlng)
 
     # ------------------------------------------------------------------
-    def update(self, r: dict) -> dict:
-        now = time.time()
+    def update(self, r: dict, now: Optional[float] = None) -> dict:
+        """now: when this packet arrived. Live packets leave it out and get the
+           real clock; a replay passes the log's own timestamp."""
+        if now is None:
+            now = time.time()
         self.pkt_index += 1
 
         # dropped-packet accounting
@@ -1742,6 +1747,7 @@ def replay(path):
        what was actually walked."""
     print(f"Replaying {path}\n")
     n_still = n_move = 0
+    last_when: Dict[int, float] = {}
     with open(path) as f:
         for row in csv.DictReader(f):
             def num(k, d=0.0):
@@ -1766,17 +1772,24 @@ def replay(path):
                 "rssi": num("rssi"), "snr": num("snr"),
             }
             st = hub.nodes.setdefault(r["node"], NodeState(r["node"]))
-            # Replay runs faster than real time, so the turn gate's dt guard
-            # would never trip on its own. Force the previous-packet timestamp
-            # to look like a normal 1 Hz interval.
-            if st.prev_hdg_ts:
-                st.prev_hdg_ts = time.time() - 1.0
-            o = st.update(r)
-            n_move += 1 if o["moving"] else 0
-            n_still += 0 if o["moving"] else 1
+            # Replay runs faster than real time, and the GPS speed check, the
+            # turn gate and the cadence window all divide by elapsed time. So
+            # they get the log's clock, not this computer's.
+            try:
+                when = datetime.fromisoformat(row["iso_time"]).timestamp()
+            except (KeyError, TypeError, ValueError):
+                # No usable timestamp: assume the nodes' normal 1 Hz.
+                when = last_when.get(r["node"], 0.0) + 1.0
+            last_when[r["node"]] = when
+            o = st.update(r, when)
+            # "moving" is only kept up to date in gps_primary mode. Counted
+            # steps say the same thing in both modes.
+            walking = o.get("dsteps", 0) > 0
+            n_move += walking
+            n_still += not walking
             turn = "TURN" if o.get("turning") else "    "
             print(f"N{o['node']} seq={o['seq']:<5} {o['src']:<5} "
-                  f"{'MOVE' if o['moving'] else 'still':<5} "
+                  f"{'MOVE' if walking else 'still':<5} "
                   f"hdg={o.get('heading',0):6.1f} d={o.get('dhdg',0):+7.1f} {turn} "
                   f"dst={o.get('dsteps_raw',0)}->{o.get('dsteps',0)} "
                   f"steps={o.get('steps',0):<5} "
@@ -1787,7 +1800,7 @@ def replay(path):
 
 
 # ===========================================================================
-app = FastAPI(title="Squad Tracker Backend v4")
+app = FastAPI(title="Squad Tracker Backend v5")
 
 
 @app.on_event("startup")

@@ -260,8 +260,8 @@ inline void emitLine(){
 //  everything else (step detection, turn gate, heading, LoRa) is unchanged,
 //  and the laptop's 'd' and 'r' commands work identically either way.
 #define GPS_SIMULATE     0
-#define SIM_LAT          12.976594      // example position (replace with your own)
-#define SIM_LNG          77.593077
+#define SIM_LAT          28.612900      // example position (replace with your own)
+#define SIM_LNG          77.229500
 #define SIM_ALT          920            // metres
 #define SIM_SATS         9
 #define SIM_HDOP_X10     9              // 0.9

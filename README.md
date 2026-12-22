@@ -24,7 +24,7 @@ Most trackers trust the satellite fix and fall back to inertial sensing only whe
 1. **Speed check:** the fix must not imply a jump faster than 4 m/s.
 2. **Agreement check:** the fix must be within 20 m of the dead-reckoning estimate.
 
-A spoofed or jammed GPS therefore can't drag the position away.
+A sudden false fix is thrown out, and a jammed GPS changes nothing. A patient spoofer is harder: a fake position that drifts slowly passes both checks and pulls the estimate with it. For that case, GPS correction can be switched off completely, which is how the walks below were measured.
 
 ## Results
 
@@ -38,7 +38,11 @@ A spoofed or jammed GPS therefore can't drag the position away.
 
 9 trials in two sessions. Full method and limits: [docs/TESTING.md](docs/TESTING.md).
 
-**Limits:** tested by one wearer; GPS faults were injected in software, not by real jamming.
+**Limits**
+
+- Tested by one wearer. GPS faults were injected in software, not by real jamming.
+- Slow spoofing is not caught. In simulation, a fake GPS drifting at 0.5 m/s moved the position 125 m in 5 minutes.
+- Lost radio packets shorten the track. In simulation, losing 10% of packets left the distance 8.3 m short over 288 m.
 
 ## How it works
 
@@ -68,7 +72,7 @@ Per node: ESP32, BNO055 9-axis IMU, NEO-6M GNSS, Ra-02 (SX1278) 433 MHz LoRa rad
 | `firmware/tracker/` | Tracker node firmware used in the trials (set `NODE_ID` 1–3) |
 | `firmware/tracker_v24_display/` | Newer tracker with a peer display (not used in the trials) |
 | `firmware/receiver/` | Receiver dongle firmware |
-| `backend/` | Python position engine, live dashboard and replay tools |
+| `backend/` | Python position engine, live dashboard, replay tools and a simulated sample log |
 | `docs/` | Architecture, testing, parts list and timeline |
 
 ## Run it
@@ -77,11 +81,20 @@ Per node: ESP32, BNO055 9-axis IMU, NEO-6M GNSS, Ra-02 (SX1278) 433 MHz LoRa rad
 cd backend
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-python3 server.py --port /dev/cu.usbserial-XXXX     # live
-python3 server.py --replay path/to/raw_log.csv      # replay a recorded walk
+python3 server.py --replay sample/raw_simulated.csv   # try it without hardware
+python3 server.py --port /dev/cu.usbserial-XXXX       # live, with the receiver plugged in
 ```
 
-Open http://localhost:8000. The map needs your own Google Maps API key: copy `backend/static/config.example.js` to `backend/static/config.js` and add it.
+The sample is **simulated**, not a recorded walk: three nodes walk about 80 m with no satellite signal. The replay prints each position and a step report. To watch it on the map instead:
+
+```bash
+python3 make_replay_dashboard.py
+python3 replay_dashboard.py --log sample/raw_simulated.csv --run 1 --speed 4 --inertial-only --wait
+```
+
+Then open http://localhost:8000/replay. The live dashboard is at http://localhost:8000. The map needs your own Google Maps API key: copy `backend/static/config.example.js` to `backend/static/config.js` and add it.
+
+**Firmware:** Arduino IDE with ESP32 board package 3.x and **RadioLib 6.6 to 7.x**. The tracker and receiver do not compile with RadioLib 8. Both compile with core 3.3 and RadioLib 7.4.
 
 ## Recognition
 

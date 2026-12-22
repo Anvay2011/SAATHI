@@ -24,10 +24,9 @@ WHY IT EXISTS
     the same denial path. Only the sensor stream feeding it is manufactured.
 
 HOW THE GEOMETRY IS CHOSEN
-    Start marks and the common finish sit inside the envelope actually walked
-    on 29 Sep (12.97589..12.97675 N, 77.59279..77.59303 E, ~95 m x 26 m), so
-    the tracks fall on the same ground, at the same scale, under the same
-    satellite imagery. Three start marks about 8 m apart at the north end,
+    Start marks and the common finish sit inside an envelope the same size as
+    the one walked on 29 Sep (~95 m x 26 m), moved to a well-known public
+    landmark. The real trial site is deliberately not in this repo. Three start marks about 8 m apart at the north end,
     one shared finish mark at the south end, ~80 m of walking each.
 
 HOW THE ERROR IS MADE HONEST
@@ -76,16 +75,16 @@ LOG_DIR = HERE / "logs"
 
 M_PER_DEG = 111320.0          # same constant server.py uses
 
-# --- the ground actually walked on 29 Sep, used to keep the simulated route
-#     inside the recorded envelope ------------------------------------------
-ENVELOPE = dict(lat_min=12.9758858, lat_max=12.9767485,
-                lng_min=77.5927897, lng_max=77.5930330)
+# --- same size as the ground walked on 29 Sep, but at a public landmark, not
+#     at the trial site ------------------------------------------
+ENVELOPE = dict(lat_min=28.6127708, lat_max=28.6136335,
+                lng_min=77.2293221, lng_max=77.2295921)
 
-# start marks: north end, roughly 8 m apart. N1 is the 29-Sep run-1 start.
-DEFAULT_STARTS = ["12.9767287,77.5930177",
-                  "12.9767338,77.5929480",
-                  "12.9767180,77.5928910"]
-DEFAULT_END = "12.9760150,77.5929500"      # shared finish, south end
+# start marks: north end, roughly 8 m apart. Example positions.
+DEFAULT_STARTS = ["28.6136137,77.2295751",
+                  "28.6136188,77.2294978",
+                  "28.6136030,77.2294345"]
+DEFAULT_END = "28.6129000,77.2295000"      # shared finish, south end
 
 # per-node radio quality: N1 nearest the receiver, N3 furthest
 RADIO = {1: (-56.0, 12.2), 2: (-68.0, 10.6), 3: (-79.0, 8.6)}

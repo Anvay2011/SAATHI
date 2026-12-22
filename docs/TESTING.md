@@ -30,6 +30,20 @@ A 50 m error was added to the recorded GPS in software, in 12 directions, and th
 
 98–100% of packets delivered, three nodes tracked at the same time.
 
+## Stress tests in simulation
+
+A simulated walker (288 m in 5 minutes) was fed through the real position engine.
+
+| Fault | Position error | Fixes rejected |
+|---|---|---|
+| Honest GPS | 0 m | 0 |
+| Sudden 50 m jump | 0 m | all of them |
+| Slow drift, 0.5 m/s | 125 m | 0 |
+| Slow drift, 1.0 m/s | 250 m | 0 |
+| No GPS, 10% of packets lost | 8.3 m short | not applicable |
+
+The checks stop jumps, not slow drift.
+
 ## Limits and next steps
 
 - One wearer only. Step length varies between people.

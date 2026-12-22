@@ -1,0 +1,3 @@
+run,event,iso_time,route_type,taped_distance_m,manual_steps,node_steps_start,node_steps_end,node_steps_delta,duration_s
+1,start,2026-12-22T12:41:43+00:00,converge,,,,,,
+1,end,2026-12-22T12:43:47.998408+00:00,converge,,,0,121,121,110.0
