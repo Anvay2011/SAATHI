@@ -74,7 +74,7 @@
  *    GEOMETRY  a loose power bank or 18650 changes its distance and angle to
  *              the BNO055 every stride. Dipole field falls off as 1/r^3, so
  *              5 cm at rest versus 3 cm mid-stride is a ~4-5x swing.
- *    CURRENT   the XL6009 is a switching regulator with a wound inductor. Its
+ *    CURRENT   the TPS63020 is a switching regulator with a wound inductor. Its
  *              field scales with the current it passes, which jumps when the
  *              Ra-02 keys up at 17 dBm and drifts as the 18650 sags. That is
  *              a variable source bolted to the same plate, much closer than
@@ -306,7 +306,7 @@ inline void emitLine(){
 //  Verified directly: a minimal sketch reading event.orientation.x reported
 //  182 deg for a real 180 deg turn. So we simply use it.
 //
-//  KEEP THE MAGNETOMETER AWAY FROM: the power bank, the 18650, the boost
+//  KEEP THE MAGNETOMETER AWAY FROM: the power bank, the 18650, the buck-boost
 //  converter and the LoRa module. That is the real fix.
 // ---------------------------------------------------------------------------
 #define HDG_UPDATE_MS    20       // rate limit for the yaw-rate telemetry only
@@ -761,7 +761,7 @@ void startMagSurvey(){
   Serial.println("                            Harmless once calibrated.");
   Serial.println("  swinging by >2-3 uT    -> a CHANGING source. THIS is what");
   Serial.println("                            drops cal_mag. Find it.");
-  Serial.println("Now move the power bank / boost converter and watch.\n");
+  Serial.println("Now move the power bank / buck-boost converter and watch.\n");
 }
 
 void serviceMagSurvey(){
@@ -858,7 +858,7 @@ void guidedAccelCal(){
     if(g  < 3) Serial.println("  gyro < 3  : leave it still for a few seconds");
     if(ac < 3) Serial.println("  accel < 3 : run 'a' again, hold each pose longer");
     if(m  < 3) Serial.println("  mag < 3   : figure-8 in the air, away from the\n"
-                              "              power bank, battery and boost converter");
+                              "              power bank, battery and buck-boost converter");
   }
   Serial.println("==========================================================\n");
 }

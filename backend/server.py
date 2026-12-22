@@ -547,7 +547,7 @@ class NodeState:
 
            A drop that coincides with the onset of walking is a field that is
            changing WITH THE RIG -- a power bank swinging relative to the IMU,
-           or the boost converter's inductor field tracking its load current.
+           or the buck-boost converter's inductor field tracking its load current.
            A drop that happens while stationary is environmental."""
         if not CONFIG["mag_watch"]:
             return
@@ -1217,7 +1217,7 @@ def print_stride_report():
 
 
 def print_mag_note():
-    """The power bank / boost converter explanation, on demand."""
+    """The power bank / buck-boost converter explanation, on demand."""
     print("""
 --- WHY CALIBRATION DROPS WHEN YOU START WALKING -------------------
 
@@ -1240,7 +1240,7 @@ def print_mag_note():
        stride. A dipole field falls off as 1/r^3, so a source at 5 cm at
        rest and 3 cm mid-stride swings the field by roughly 4-5x.
 
-    2. CURRENT. The XL6009 is a switching regulator with a wound inductor,
+    2. CURRENT. The TPS63020 is a switching regulator with a wound inductor,
        and its field scales with the current it is passing. Current jumps
        hard when the Ra-02 keys up at 17 dBm, and the duty cycle drifts as
        the 18650 sags. That is a variable field source bolted to the same
@@ -1250,9 +1250,9 @@ def print_mag_note():
   walking cannot confound the result. Watch cal_mag in the node's serial
   monitor, and watch the B= field-magnitude figure the v20 firmware prints.
 
-    a) Laptop USB only. Boost converter and battery DISCONNECTED. Board on
+    a) Laptop USB only. Buck-boost converter and battery DISCONNECTED. Board on
        a table. Figure-8 by hand. Does cal_mag reach 3 and hold?
-    b) Same, but now powered from the 18650 through the XL6009.
+    b) Same, but now powered from the 18650 through the TPS63020.
     c) Same, but with the power bank back in its usual place.
     d) Same as (c), but wave the power bank around near the board.
 
