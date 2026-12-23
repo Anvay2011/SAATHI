@@ -34,7 +34,7 @@ HONEST USE
     .txt recording precisely what was removed.
 
 USAGE
-    python3 make_video_log.py --run 5
+    python3 make_video_log.py --log logs/raw_20260929_132148.csv --run 5
     python3 replay_dashboard.py --log logs/video/raw_20260929_132148_run5_videocut.csv \
             --run 5 --speed 4 --inertial-only --wait
 """
@@ -128,7 +128,9 @@ def closure(rows, lat_key, lng_key):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--log", default="logs/raw_20260929_132148.csv")
+    ap.add_argument("--log", required=True,
+                    help="recorded raw_*.csv, with its runs_*.csv beside it "
+                         "(recorded walks are not in the repo)")
     ap.add_argument("--run", type=int, required=True)
     ap.add_argument("--min-pause", type=float, default=8.0,
                     help="only trim standstills at least this long (s)")

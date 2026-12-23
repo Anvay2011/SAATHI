@@ -21,8 +21,11 @@ THE POINT
     on an out-and-back route.
 
 USAGE
-    python3 compare_configs.py                 # runs 4 and 5
-    python3 compare_configs.py --runs 5
+    python3 compare_configs.py                 # the simulated sample
+    python3 compare_configs.py --log logs/raw_20260929_132148.csv --runs 4 5
+
+    Recorded walks are not in the repo. The sample is a one-way simulated walk
+    of about 80 m, so its "closure error" is the distance walked, not an error.
 """
 
 import argparse
@@ -89,8 +92,10 @@ def replay_once(rows, stamps, clock, overrides):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--log", default=str(HERE / "logs" / "raw_20260929_132148.csv"))
-    ap.add_argument("--runs", type=int, nargs="+", default=[4, 5])
+    ap.add_argument("--log", default=str(HERE / "sample" / "raw_simulated.csv"),
+                    help="raw_*.csv to compare (default: the simulated sample; "
+                         "the recorded walks are not in the repo)")
+    ap.add_argument("--runs", type=int, nargs="+", default=[1])
     ap.add_argument("--node", type=int, default=1)
     args = ap.parse_args()
 
@@ -122,7 +127,7 @@ def main():
             print(f"  run {run_no}: no packets")
             continue
 
-        print(f"\n  RUN {run_no}   out and back, {len(rows)} packets, "
+        print(f"\n  RUN {run_no}   {len(rows)} packets, "
               f"{stamps[-1] - stamps[0]:.0f} s")
         print("  " + "-" * 62)
 

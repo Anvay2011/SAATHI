@@ -239,7 +239,7 @@ def main():
     DST.write_text(html, encoding="utf-8")
     print(f"Wrote {DST}")
     print(f"  {DST.stat().st_size} bytes   (index.html untouched)")
-    print("Serve it with: python3 replay_dashboard.py --run 4 --speed 8 --wait")
+    print("Serve it with: python3 replay_dashboard.py --run 1 --speed 8 --wait")
     print("Then open:     http://localhost:8000/replay")
 
 

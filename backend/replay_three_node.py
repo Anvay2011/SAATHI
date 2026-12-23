@@ -28,7 +28,7 @@ WHAT THIS IS
     three nodes started from one marked point, satellite correction off.
 
 USAGE
-    python3 replay_three_node.py --speed 3 --wait
+    python3 replay_three_node.py --log logs/raw_20260823_094617.csv --speed 3 --wait
     open http://localhost:8001/replay
 """
 
@@ -44,13 +44,14 @@ print = functools.partial(print, flush=True)
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-DEFAULT_LOG = HERE / "logs" / "raw_20260823_094617.csv"
 REPLAY_PAGE = HERE / "static" / "index_replay.html"
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--log", default=str(DEFAULT_LOG))
+    ap.add_argument("--log", required=True,
+                    help="recorded three-node raw_*.csv (raw_20260823_094617.csv "
+                         "is not in the repo)")
     ap.add_argument("--from-s", type=float, default=630.0,
                     help="seconds after the session start to begin (default: "
                          "the concurrent three-node leg)")

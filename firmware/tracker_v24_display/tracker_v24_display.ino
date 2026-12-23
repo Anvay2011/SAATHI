@@ -1437,7 +1437,7 @@ void setup(){
   Serial.begin(115200);
   delay(300);
   Serial.printf("\n=== RAW Tracker Node %d (no filtering -- laptop decides) ===\n", NODE_ID);
-  SerialBT.begin("ESP32_army");    // pair with this name
+  SerialBT.begin("ESP32_army_" + String(NODE_ID));    // pair with this name, e.g. ESP32_army_1
   delay(200);
   SerialBT.println("=== Tracker Bluetooth link up ===");
 

@@ -28,14 +28,15 @@ TIME IS SIMULATED, NOT WALL-CLOCK
 
 USAGE
     cd backend
-    python3 make_replay_dashboard.py          # once, builds the replay page
-    python3 replay_dashboard.py --run 4 --speed 8 --wait
+    python3 make_replay_dashboard.py          # only after editing index.html
+    python3 replay_dashboard.py --run 1 --speed 8 --wait
 
     Then open  http://localhost:8000/replay   (your normal dashboard, plus the
     raw satellite track drawn beside the tracked one -- index.html is left
     untouched).
 
-    Defaults are the 29-Sep outdoor session, which is where the 3.6 m and 4.0 m
+    The default is the simulated sample. The recorded 29-Sep outdoor session
+    (not in the repo; pass it with --log) is where the 3.6 m and 4.0 m
     closure figures come from: run 4 walked 174.5 m, run 5 walked 160.6 m.
 
 CONFIGURATIONS
@@ -64,7 +65,7 @@ print = functools.partial(print, flush=True)   # output must survive a kill
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-DEFAULT_LOG = HERE / "logs" / "raw_20260929_132148.csv"
+DEFAULT_LOG = HERE / "sample" / "raw_simulated.csv"
 REPLAY_PAGE = HERE / "static" / "index_replay.html"
 
 
@@ -164,7 +165,7 @@ def main():
     ap = argparse.ArgumentParser(
         description="Replay a raw log onto the live dashboard.")
     ap.add_argument("--log", default=str(DEFAULT_LOG),
-                    help="raw_*.csv to replay (default: the 29-Sep outdoor session)")
+                    help="raw_*.csv to replay (default: the simulated sample)")
     ap.add_argument("--run", type=int, default=None,
                     help="replay only this trial, using the session's runs_*.csv")
     ap.add_argument("--node", type=int, default=None,

@@ -88,13 +88,14 @@ python3 server.py --port /dev/cu.usbserial-XXXX       # live, with the receiver 
 The sample is **simulated**, not a recorded walk: three nodes walk about 80 m with no satellite signal. The replay prints each position and a step report. To watch it on the map instead:
 
 ```bash
-python3 make_replay_dashboard.py
 python3 replay_dashboard.py --log sample/raw_simulated.csv --run 1 --speed 4 --inertial-only --wait
 ```
 
-Then open http://localhost:8000/replay. The live dashboard is at http://localhost:8000. The map needs your own Google Maps API key: copy `backend/static/config.example.js` to `backend/static/config.js` and add it.
+Then open http://localhost:8000/replay. The live dashboard is at http://localhost:8000. The map needs your own Google Maps API key: copy `backend/static/config.example.js` to `backend/static/config.js` and add it. If you change `index.html`, run `python3 make_replay_dashboard.py` to rebuild the replay page.
 
-**Firmware:** Arduino IDE with ESP32 board package 3.x and **RadioLib 6.6 to 7.x**. The tracker and receiver do not compile with RadioLib 8. Both compile with core 3.3 and RadioLib 7.4.
+The recorded walks are not in this repo. `make_video_log.py` and `replay_three_node.py` need one of those logs, passed with `--log`.
+
+**Firmware:** Arduino IDE with ESP32 board package 3.x and **RadioLib 6.6 to 7.x**. The trackers also need **TinyGPSPlus-ESP32**, **Adafruit BNO055** and **Adafruit Unified Sensor** (and `tracker_v24_display` needs **GFX Library for Arduino**). The tracker and receiver do not compile with RadioLib 8. Both compile with core 3.3 and RadioLib 7.4.
 
 ## Recognition
 
